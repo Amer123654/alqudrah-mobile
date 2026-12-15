@@ -1,1 +1,1 @@
-window.AQ_CONFIG = {"pub": "", "stoplist": "", "build": "58120bf1ce", "version": "4.0"};
+window.AQ_CONFIG = {"pub": "", "stoplist": "", "build": "9ed910dbd4", "version": "4.0"};

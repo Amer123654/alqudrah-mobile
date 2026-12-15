@@ -399,7 +399,7 @@ async function tabDrive(body) {
   const d = CUR.d;
   if (!BRANDS) BRANDS = await pyj("brands");
   const info = d.model ? await modelInfo(d.model) : null;
-  const brand = info ? info.brand : (CUR.brandPick || "");
+  const brand = CUR.brandPick || (info ? info.brand : "");
   const bm = BRANDS.find((b) => b.brand === brand);
   const f = (k, label, type = "text", obj = d) => `<label class="f"><span>${esc(t(label))}</span><input data-k="${k}" ${obj === d.motor ? 'data-m="1"' : ""} type="${type}" inputmode="${type === "number" ? "decimal" : "text"}" value="${esc(obj[k] || "")}"></label>`;
   body.innerHTML = `
@@ -438,7 +438,10 @@ async function tabDrive(body) {
   $("#optReset").onchange = (e) => { d.opts.reset = e.target.checked; saveDrive(); };
   const op = $("#optPhase"); if (op) op.onchange = (e) => { d.opts.phase_loss_off = e.target.checked; saveDrive(); };
   body.querySelectorAll("[data-hz]").forEach((b) => { b.onclick = () => { d.line_hz = +b.dataset.hz; saveDrive(); tabDrive(body); }; });
-  $("#selBrand").onchange = (e) => { CUR.brandPick = e.target.value; if (d.model && info && info.brand !== e.target.value) { /* keep model until a new one is chosen */ } tabDrive(body).then(() => { const m = $("#selModel"); if (info && info.brand !== e.target.value) { m.value = ""; m.focus(); } }); };
+  $("#selBrand").onchange = (e) => {             // the model stays until a model of the new brand is chosen
+    CUR.brandPick = e.target.value;
+    tabDrive(body).then(() => { const m = $("#selModel"); if (m && (!info || info.brand !== CUR.brandPick)) m.value = ""; });
+  };
   $("#selModel").onchange = async (e) => setModel(e.target.value, body);
   $("#bFind").onclick = async () => {
     const r = await pyj("find_model", $("#code").value);
@@ -459,6 +462,7 @@ async function setModel(mid, body) {
   const d = CUR.d;
   if (mid === d.model) return;
   if (Object.keys(d.terms || {}).length && d.model && !(await confirmBox(t("Changing the model clears the terminals of this VFD. Continue?")))) { tabDrive(body); return; }
+  CUR.brandPick = "";
   Object.assign(d, { model: mid, terms: {}, terms2: {}, ai_type: {}, ao_type: {}, preset: "", done: {} });
   CUR.d = await pyj("normalise", d);
   saveDrive();
