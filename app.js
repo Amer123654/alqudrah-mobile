@@ -82,6 +82,7 @@ const AR = {
   "This is not a complete activation code - copy the whole code.": "هذا ليس كود تفعيل كاملاً – انسخ الكود كله.",
   "This is not a valid activation code.": "هذا ليس كود تفعيل صحيحاً.",
   "This code is for another version of the program.": "هذا الكود لإصدار آخر من البرنامج.",
+  "PDF": "PDF", "PDF (all VFDs)": "PDF (جميع VFDs)", "Making the PDF…": "جاري إنشاء PDF…", "No VFD with a model yet.": "لا يوجد VFD له موديل بعد.",
   "Unsaved changes on the phone": "تعديلات غير محفوظة على الموبايل", "Job": "المشروع", "VFD": "VFD",
 };
 let LANG = store.get("aq_lang", (navigator.language || "").startsWith("ar") ? "ar" : "en");
@@ -316,7 +317,8 @@ async function viewJob(id) {
       ${job.changed && id !== LOCAL_ID ? `<div class="small" style="color:var(--amber);margin-top:6px">● ${esc(t("Unsaved changes on the phone"))} – ${esc(t("Save a copy to send it back to the PC (WhatsApp / Dropbox)."))}</div>` : ""}
     </div>
     <div class="bar"><button class="btn or" id="bNew">${esc(t("+ New VFD"))}</button>
-      <button class="btn ghost" id="bSave">${esc(t("Save copy / Share"))}</button></div>
+      <button class="btn ghost" id="bSave">${esc(t("Save copy / Share"))}</button>
+      ${drives.length ? `<button class="btn ghost" id="bPdfAll">${esc(t("PDF (all VFDs)"))}</button>` : ""}</div>
     ${drives.length ? `<div class="list">${drives.map((d, i) => {
       const s = states[i];
       const badge = s.ok === null || s.ok === undefined ? `<span class="badge n">${esc(t("No model"))}</span>` : s.ok ? '<span class="badge ok">OK</span>' : `<span class="badge err">${s.errors} ${esc(t("error(s)"))}</span>`;
@@ -334,6 +336,8 @@ async function viewJob(id) {
     go(`#/job/${encodeURIComponent(id)}/vfd/${drives.length}/1`);
   };
   $("#bSave").onclick = () => saveCopy(job);
+  const bpa = $("#bPdfAll");
+  if (bpa) bpa.onclick = async () => { toast(t("Making the PDF…")); await sharePdf(await py("pdf_job", JSON.stringify(jobForPdf(job)), pdfUser()), (job.name || "VFD") + " - VFD parameters.pdf"); };
   view().querySelectorAll("[data-i]").forEach((b) => { b.onclick = () => go(`#/job/${encodeURIComponent(id)}/vfd/${b.dataset.i}/4`); });
   view().querySelectorAll("[data-more]").forEach((b) => {
     b.onclick = () => {
@@ -369,6 +373,19 @@ async function saveCopy(job) {
     toast(name);
   } catch (e) { if (e.name !== "AbortError") toast(e.message); }
 }
+
+async function sharePdf(b64, name) {
+  if (!b64) return toast(t("No VFD with a model yet."));
+  const bin = atob(b64); const u8 = new Uint8Array(bin.length);
+  for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+  const file = new File([u8], name.replace(/[^\p{L}\p{N} ._-]/gu, " ").replace(/\s+/g, " ").trim(), { type: "application/pdf" });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: file.name });
+    else { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+  } catch (e) { if (e.name !== "AbortError") toast(e.message); }
+}
+const pdfUser = () => "phone";
+const jobForPdf = (job) => Object.assign({}, job.data, { name: job.data.name || job.name });
 
 /* ------------------------------------------------------------------ one VFD (4 tabs at the top) */
 let CUR = null;          // {job, i, d, tab}
@@ -559,6 +576,7 @@ async function tabParams(body) {
   body.innerHTML = `
     <div class="okbar ${r.ok ? "ok" : "err"}">${r.ok ? ICON.tick : "!"} ${esc(r.ok ? t("OK - no errors") : t("Fix the errors - the list is not complete yet"))}</div>
     <div class="bar"><button class="btn or" id="bSite" ${r.steps.length ? "" : "disabled"}>${esc(t("SITE MODE"))} ›</button>
+      <button class="btn ghost" id="bPdf">${esc(t("PDF"))}</button>
       <button class="btn ghost" id="bCopy">${esc(t("Copy as text"))}</button></div>
     <label class="check card" style="padding:10px 12px;border:2px solid var(--orange)"><input type="checkbox" id="optReset2" ${d.opts.reset !== false ? "checked" : ""}><b>${esc(t("FACTORY RESET first (then the parameters)"))}</b></label>
     ${iss ? `<div class="issues">${iss}</div>` : ""}
@@ -577,6 +595,7 @@ async function tabParams(body) {
   $("#optReset2").onchange = (e) => { d.opts.reset = e.target.checked; saveDrive(); tabParams(body); };
   $("#bSite").onclick = () => siteMode(0);
   $("#bCopy").onclick = () => copyText(r);
+  $("#bPdf").onclick = async () => { toast(t("Making the PDF…")); await sharePdf(await py("pdf_drive", JSON.stringify(jobForPdf(CUR.job)), JSON.stringify(d), pdfUser()), [d.panel, d.tag || "VFD"].filter(Boolean).join(" ") + " - parameters.pdf"); };
   body.querySelectorAll("[data-tick]").forEach((b) => {
     b.onclick = (e) => {
       e.stopPropagation();
