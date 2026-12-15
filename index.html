@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#02035F">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Al Qudrah VFD">
+<title>Al Qudrah Comm Tool – VFD</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <button class="iconbtn" id="btnBack" aria-label="Back" hidden>
+    <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
+  </button>
+  <img class="logo" src="icons/icon-192.png" alt="">
+  <div class="brand">
+    <div class="b1">AL QUDRAH</div>
+    <div class="b2" id="topTitle">Comm Tool · VFD</div>
+  </div>
+  <button class="pill" id="btnLang">عربي</button>
+  <button class="iconbtn" id="btnMenu" aria-label="Menu">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
+  </button>
+</header>
+<main id="view"></main>
+<div id="sheet" class="sheet" hidden><div class="sheet-bg"></div><div class="sheet-card" role="dialog"></div></div>
+<div id="toast" class="toast" hidden></div>
+<input type="file" id="filePick" accept=".json,application/json,text/plain,*/*" hidden>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
