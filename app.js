@@ -83,6 +83,12 @@ const AR = {
   "This is not a valid activation code.": "هذا ليس كود تفعيل صحيحاً.",
   "This code is for another version of the program.": "هذا الكود لإصدار آخر من البرنامج.",
   "PDF": "PDF", "PDF (all VFDs)": "PDF (جميع VFDs)", "Making the PDF…": "جاري إنشاء PDF…", "No VFD with a model yet.": "لا يوجد VFD له موديل بعد.",
+  "Manual": "دليل الاستخدام", "Open the official manual (internet)": "فتح الدليل الرسمي (إنترنت)",
+  "Open my copy on this phone": "فتح نسختي على الموبايل", "Save a copy on this phone (choose the PDF)": "حفظ نسخة على الموبايل (اختر ملف PDF)",
+  "Remove the copy from this phone": "إزالة النسخة من الموبايل", "Saved on this phone - opens without internet.": "محفوظ على الموبايل – يفتح بدون إنترنت.",
+  "Choose the PDF once from Dropbox / Files; it stays on this phone and opens at site without internet.": "اختر ملف PDF مرة واحدة من Dropbox / الملفات؛ يبقى على الموبايل ويفتح في الموقع بدون إنترنت.",
+  "No official link for this model - save your copy on the phone.": "لا يوجد رابط رسمي لهذا الموديل – احفظ نسختك على الموبايل.",
+  "Not a PDF file.": "ليس ملف PDF.", "Manuals on this phone": "الأدلة على هذا الموبايل",
   "Unsaved changes on the phone": "تعديلات غير محفوظة على الموبايل", "Job": "المشروع", "VFD": "VFD",
 };
 let LANG = store.get("aq_lang", (navigator.language || "").startsWith("ar") ? "ar" : "en");
@@ -387,6 +393,66 @@ async function sharePdf(b64, name) {
 const pdfUser = () => "phone";
 const jobForPdf = (job) => Object.assign({}, job.data, { name: job.data.name || job.name });
 
+/* ------------------------------------------------------------------ manuals: official link, or the user's own copy kept
+   on this phone (IndexedDB) - vendor PDFs are never put on the public site */
+let MANUALS = null;
+async function manualsList() {
+  if (!MANUALS) { try { MANUALS = await (await fetch("manuals.json")).json(); } catch (e) { MANUALS = {}; } }
+  return MANUALS;
+}
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("aq-manuals", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("pdf");
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function idbDo(mode, fn) {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction("pdf", mode); const st = tx.objectStore("pdf"); const q = fn(st);
+    tx.oncomplete = () => res(q && q.result); tx.onerror = () => rej(tx.error);
+  });
+}
+const manualGet = (id) => idbDo("readonly", (st) => st.get(id));
+const manualPut = (id, v) => idbDo("readwrite", (st) => st.put(v, id));
+const manualDel = (id) => idbDo("readwrite", (st) => st.delete(id));
+function openBlob(blob) {
+  const url = URL.createObjectURL(blob);
+  const w = window.open(url, "_blank");
+  if (!w) { const a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); }
+  setTimeout(() => URL.revokeObjectURL(url), 120000);
+}
+async function manualSheet(mid, title) {
+  const list = await manualsList();
+  const info = list[mid] || { link: "", manual: "" };
+  let saved = null;
+  try { saved = await manualGet(mid); } catch (e) { saved = null; }
+  sheet(t("Manual") + " · " + title, `
+    <div class="small muted" style="margin-bottom:10px" dir="ltr">${esc(info.manual)}</div>
+    ${saved ? `<button class="btn or block" id="mOpenMine">${esc(t("Open my copy on this phone"))}</button>
+      <div class="small" style="color:var(--green);margin:6px 2px 10px">✓ ${esc(t("Saved on this phone - opens without internet."))} <span class="ltr">(${esc(saved.name)}, ${(saved.size / 1048576).toFixed(1)} MB)</span></div>` : ""}
+    ${info.link ? `<a class="btn ${saved ? "ghost" : "or"} block" style="text-decoration:none;margin-bottom:8px" href="${esc(info.link)}" target="_blank" rel="noopener">${esc(t("Open the official manual (internet)"))}</a>`
+      : `<div class="small muted" style="margin-bottom:8px">${esc(t("No official link for this model - save your copy on the phone."))}</div>`}
+    <label class="btn ghost block" style="margin-bottom:6px">${esc(t("Save a copy on this phone (choose the PDF)"))}<input type="file" id="mPick" accept="application/pdf,.pdf" hidden></label>
+    <div class="small muted">${esc(t("Choose the PDF once from Dropbox / Files; it stays on this phone and opens at site without internet."))}</div>
+    ${saved ? `<button class="btn ghost block" id="mDelMine" style="margin-top:10px;color:var(--red)">${esc(t("Remove the copy from this phone"))}</button>` : ""}`, (card, close) => {
+    const om = $("#mOpenMine", card); if (om) om.onclick = () => openBlob(saved.blob);
+    const dm = $("#mDelMine", card); if (dm) dm.onclick = async () => { await manualDel(mid); close(); manualSheet(mid, title); };
+    $("#mPick", card).onchange = async (ev) => {
+      const f = ev.target.files && ev.target.files[0];
+      if (!f) return;
+      const head = new Uint8Array(await f.slice(0, 5).arrayBuffer());
+      if (String.fromCharCode(...head) !== "%PDF-") return toast(t("Not a PDF file."));
+      if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (e) { /* ignore */ } }
+      try { await manualPut(mid, { name: f.name, size: f.size, blob: new Blob([await f.arrayBuffer()], { type: "application/pdf" }) }); }
+      catch (e) { return toast(t("Phone storage is full - save a copy and remove old jobs.")); }
+      toast(t("Saved on this phone - opens without internet."));
+      close(); manualSheet(mid, title);
+    };
+  });
+}
+
 /* ------------------------------------------------------------------ one VFD (4 tabs at the top) */
 let CUR = null;          // {job, i, d, tab}
 function saveDrive() { CUR.job.data.drives[CUR.i] = CUR.d; putJob(CUR.job); }
@@ -429,7 +495,8 @@ async function tabDrive(body) {
         <label class="f"><span>${esc(t("Brand"))}</span><select id="selBrand"><option value="">${esc(t("— choose —"))}</option>${BRANDS.map((b) => `<option ${b.brand === brand ? "selected" : ""}>${esc(b.brand)}</option>`).join("")}</select></label>
         <label class="f"><span>${esc(t("Model"))}</span><select id="selModel"><option value="">${esc(t("— choose —"))}</option>${(bm ? bm.models : []).map((m) => `<option value="${esc(m.id)}" ${m.id === d.model ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>
       </div>
-      ${info ? `<div class="small muted">${esc(t("Manual"))}: ${esc(info.manual)}<br>${esc(t("Keypad"))}: ${esc(info.keypad)}<br>${esc(info.status_text)}</div>` : ""}
+      ${info ? `<div class="small muted">${esc(t("Manual"))}: ${esc(info.manual)}<br>${esc(t("Keypad"))}: ${esc(info.keypad)}<br>${esc(info.status_text)}</div>
+        <button class="btn ghost block" id="bManual" style="margin-top:10px">📘 ${esc(t("Manual"))}</button>` : ""}
     </div>
     ${info && info.presets.length ? `<div class="card"><label class="f"><span>${esc(t("Ready-made schemes from your projects"))}</span>
       <select id="selPreset"><option value="">${esc(t("— choose —"))}</option>${info.presets.map((p) => `<option value="${p.i}" ${d.preset === p.name ? "selected" : ""}>${esc(p.name)} [${p.status === "tested" ? "tested" : "manual"}]</option>`).join("")}</select></label>
@@ -451,6 +518,7 @@ async function tabDrive(body) {
     inp.oninput = () => { (inp.dataset.m ? d.motor : d)[inp.dataset.k] = inp.value.trim(); saveDrive(); if (inp.dataset.k === "tag" || inp.dataset.k === "panel") setTop((d.tag || "VFD") + (d.panel ? " · " + d.panel : ""), true); };
   });
   $("#code").oninput = (e) => { d.drive_code = e.target.value.trim(); saveDrive(); };
+  const bm2 = $("#bManual"); if (bm2) bm2.onclick = () => manualSheet(d.model, info.name);
   $("#notes").oninput = (e) => { d.notes = e.target.value; saveDrive(); };
   $("#optReset").onchange = (e) => { d.opts.reset = e.target.checked; saveDrive(); };
   const op = $("#optPhase"); if (op) op.onchange = (e) => { d.opts.phase_loss_off = e.target.checked; saveDrive(); };
@@ -577,6 +645,7 @@ async function tabParams(body) {
     <div class="okbar ${r.ok ? "ok" : "err"}">${r.ok ? ICON.tick : "!"} ${esc(r.ok ? t("OK - no errors") : t("Fix the errors - the list is not complete yet"))}</div>
     <div class="bar"><button class="btn or" id="bSite" ${r.steps.length ? "" : "disabled"}>${esc(t("SITE MODE"))} ›</button>
       <button class="btn ghost" id="bPdf">${esc(t("PDF"))}</button>
+      <button class="btn ghost" id="bMan">📘 ${esc(t("Manual"))}</button>
       <button class="btn ghost" id="bCopy">${esc(t("Copy as text"))}</button></div>
     <label class="check card" style="padding:10px 12px;border:2px solid var(--orange)"><input type="checkbox" id="optReset2" ${d.opts.reset !== false ? "checked" : ""}><b>${esc(t("FACTORY RESET first (then the parameters)"))}</b></label>
     ${iss ? `<div class="issues">${iss}</div>` : ""}
@@ -595,6 +664,7 @@ async function tabParams(body) {
   $("#optReset2").onchange = (e) => { d.opts.reset = e.target.checked; saveDrive(); tabParams(body); };
   $("#bSite").onclick = () => siteMode(0);
   $("#bCopy").onclick = () => copyText(r);
+  $("#bMan").onclick = () => manualSheet(d.model, info.name);
   $("#bPdf").onclick = async () => { toast(t("Making the PDF…")); await sharePdf(await py("pdf_drive", JSON.stringify(jobForPdf(CUR.job)), JSON.stringify(d), pdfUser()), [d.panel, d.tag || "VFD"].filter(Boolean).join(" ") + " - parameters.pdf"); };
   body.querySelectorAll("[data-tick]").forEach((b) => {
     b.onclick = (e) => {
