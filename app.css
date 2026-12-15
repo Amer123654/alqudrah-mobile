@@ -1,4 +1,5 @@
 /* Al Qudrah Comm Tool – phone version (VFD parameters). Brand: navy #02035F, orange #FE7401. */
+[hidden] { display: none !important; }
 :root {
   --navy: #02035F; --navy2: #1B1E7A; --orange: #FE7401; --orange-soft: #FFF1E6;
   --bg: #EEF2F6; --card: #FFFFFF; --line: #D8E1EA; --text: #17283A; --muted: #5F7488;
